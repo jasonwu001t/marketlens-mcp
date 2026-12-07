@@ -2,7 +2,7 @@
 
 A plugin is an ordinary Python package that adds **capabilities**, **tools** and **canonical models** to marketlens-mcp. The built-in Alpaca provider, the analytics tools and the results tools use the same API, so a plugin's tools get everything theirs get: the policy check, the large-result store, the trust envelope, the generated tool table.
 
-Plugin API version: **1.0** (`marketlens_mcp.PLUGIN_API_VERSION`).
+Plugin API version: **1.1** (`marketlens_mcp.PLUGIN_API_VERSION`).
 
 ## What a plugin can and cannot do
 
