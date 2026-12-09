@@ -21,6 +21,7 @@ from test_macro import (
     boj_routes,
     census_routes,
     fred_routes,
+    imf_routes,
     jgb_routes,
     regional_routes,
     trace_routes,
@@ -63,6 +64,9 @@ CASES = [
     ("macro_boj_series", boj_routes, {"database": "FM01", "series_codes": ["STRDCLUCON"]}),
     ("macro_boe_series", boe_routes, {"series_codes": ["IUDBEDR"]}),
     ("macro_jgb_yields", jgb_routes, JGB),
+    ("macro_gold_reserves", imf_routes, {}),
+    ("macro_total_reserves", imf_routes, {}),
+    ("macro_gold_price", imf_routes, {}),
     ("macro_regional_fed_surveys", regional_routes, REGIONAL),
     ("credit_trace_aggregates", trace_routes, TRACE),
     ("sec_filings", sec_routes, {"ticker": "TESTCO"}),
@@ -135,7 +139,7 @@ def _id(case) -> str:
 
 
 def test_every_tool_has_a_case():
-    assert {tool for tool, *_ in CASES} == set(SPECS) and len(SPECS) == 55
+    assert {tool for tool, *_ in CASES} == set(SPECS) and len(SPECS) == 58
 
 
 @pytest.fixture

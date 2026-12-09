@@ -1,0 +1,150 @@
+{
+ "absent": {},
+ "model": "marketlens.OfficialGoldHolding",
+ "notes": [],
+ "offload": "auto",
+ "pagination": null,
+ "provenance": {
+  "as_of": null,
+  "authority": [
+   "official"
+  ],
+  "cached": false,
+  "collected_at": "synced_by_this_call",
+  "dataset": "imf.gold_reserves",
+  "delay": "unknown",
+  "derived_from": [],
+  "environment": null,
+  "feed": null,
+  "knowledge_time": "2026-09-25T10:03:22.577415Z",
+  "lag_days": 62.0,
+  "operation": null,
+  "pages_fetched": 1,
+  "provider": "imf",
+  "request": {
+   "as_of": null,
+   "countries": [
+    "CHN",
+    "USA",
+    "IMF",
+    "G001"
+   ],
+   "end": "2026-10-02",
+   "entities": null,
+   "start": "2024-10-01"
+  },
+  "route": "omni imf.gold_reserves <- api.imf.org/external/sdmx/2.1/data/IMF.STA,IL/.RGV_REVS+RGOLDMV_REVS..M (International Liquidity; CL_IL_COUNTRY for names)",
+  "schema_version": "1.1.0",
+  "stale": null,
+  "truncated": false,
+  "truncation_note": null,
+  "upstream_request_id": null
+ },
+ "risk": null,
+ "rows": [
+  {
+   "absent": null,
+   "country": "CHN",
+   "country_name": "China, People's Republic of",
+   "date": "2026-06-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M06",
+   "tonnes": 2177.243376,
+   "troy_ounces": 70000000.0,
+   "value_xdr": 150000000000.0
+  },
+  {
+   "absent": null,
+   "country": "USA",
+   "country_name": "United States",
+   "date": "2026-06-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M06",
+   "tonnes": 8118.0074448000005,
+   "troy_ounces": 261000000.0,
+   "value_xdr": 560000000000.0
+  },
+  {
+   "absent": null,
+   "country": "CHN",
+   "country_name": "China, People's Republic of",
+   "date": "2026-07-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M07",
+   "tonnes": 2180.35372368,
+   "troy_ounces": 70100000.0,
+   "value_xdr": 152000000000.0
+  },
+  {
+   "absent": {
+    "value_xdr": "no_data"
+   },
+   "country": "G001",
+   "country_name": "World",
+   "date": "2026-07-01",
+   "entity": "aggregate",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M07",
+   "tonnes": 35768.99832,
+   "troy_ounces": 1150000000.0,
+   "value_xdr": null
+  },
+  {
+   "absent": null,
+   "country": "USA",
+   "country_name": "United States",
+   "date": "2026-07-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M07",
+   "tonnes": 8118.0074448000005,
+   "troy_ounces": 261000000.0,
+   "value_xdr": 565000000000.0
+  },
+  {
+   "absent": {
+    "value_xdr": "no_data"
+   },
+   "country": "CHN",
+   "country_name": "China, People's Republic of",
+   "date": "2026-08-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M08",
+   "tonnes": 2185.0192451999997,
+   "troy_ounces": 70250000.0,
+   "value_xdr": null
+  },
+  {
+   "absent": {
+    "value_xdr": "no_data"
+   },
+   "country": "G001",
+   "country_name": "World",
+   "date": "2026-08-01",
+   "entity": "aggregate",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M08",
+   "tonnes": 35800.101796799994,
+   "troy_ounces": 1151000000.0,
+   "value_xdr": null
+  },
+  {
+   "absent": {
+    "value_xdr": "no_data"
+   },
+   "country": "IMF",
+   "country_name": "International Monetary Fund (IMF)",
+   "date": "2026-08-01",
+   "entity": "institution",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M08",
+   "tonnes": 2799.312912,
+   "troy_ounces": 90000000.0,
+   "value_xdr": null
+  }
+ ]
+}

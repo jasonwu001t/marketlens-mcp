@@ -1,0 +1,141 @@
+{
+  "$defs": {
+    "AbsenceCode": {
+      "description": "Why a value is None. Never served as 0.",
+      "enum": [
+        "not_provided_by_source",
+        "not_applicable",
+        "not_entitled",
+        "no_data",
+        "insufficient_data",
+        "not_recovered",
+        "no_match",
+        "withheld",
+        "source_error",
+        "unparseable"
+      ],
+      "title": "AbsenceCode",
+      "type": "string"
+    }
+  },
+  "$id": "urn:marketlens:schema:1:marketlens.OfficialGoldHolding",
+  "additionalProperties": false,
+  "description": "One holder's official gold reserves for one month, as the IMF's International Liquidity\npublishes them: an economy's monetary authorities, an institution (the IMF, the BIS, the ECB) or one\nof the IMF's aggregates (G001 World, the regions).",
+  "properties": {
+    "absent": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/AbsenceCode"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Per-row reasons for None fields: field name -> AbsenceCode",
+      "title": "Absent"
+    },
+    "country": {
+      "description": "The IMF's code: ISO 3166 alpha-3 for an economy, else G001, IMF, ...",
+      "title": "Country",
+      "type": "string"
+    },
+    "country_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The IMF's English name for the code",
+      "title": "Country Name"
+    },
+    "date": {
+      "description": "The month's first day",
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+    },
+    "entity": {
+      "description": "economy, institution (holds gold of its own: IMF, BIS, ECB, regional central banks) or aggregate (an IMF sum: World, Advanced Economies, ...; not a holder)",
+      "enum": [
+        "economy",
+        "institution",
+        "aggregate"
+      ],
+      "title": "Entity",
+      "type": "string"
+    },
+    "knowledge_time": {
+      "description": "When the value became knowable under the dataset's point-in-time policy",
+      "format": "date-time",
+      "title": "Knowledge Time",
+      "type": "string",
+      "x-role": "available",
+      "x-unit": "UTC"
+    },
+    "period": {
+      "description": "The IMF's period code, e.g. 2026-M10",
+      "title": "Period",
+      "type": "string"
+    },
+    "tonnes": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The same quantity in metric tonnes",
+      "title": "Tonnes",
+      "x-unit": "tonnes"
+    },
+    "troy_ounces": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Gold reserves (volume), as published",
+      "title": "Troy Ounces",
+      "x-unit": "troy_ounces"
+    },
+    "value_xdr": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Gold reserves at market value, in SDRs, as published (no USD value)",
+      "title": "Value Xdr",
+      "x-unit": "XDR"
+    }
+  },
+  "required": [
+    "country",
+    "entity",
+    "date",
+    "period",
+    "knowledge_time"
+  ],
+  "title": "OfficialGoldHolding",
+  "type": "object",
+  "x-schema-version": "1.1.0"
+}

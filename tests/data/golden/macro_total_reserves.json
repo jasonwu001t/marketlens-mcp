@@ -1,0 +1,86 @@
+{
+ "absent": {},
+ "model": "marketlens.OfficialReserves",
+ "notes": [],
+ "offload": "auto",
+ "pagination": null,
+ "provenance": {
+  "as_of": null,
+  "authority": [
+   "official"
+  ],
+  "cached": false,
+  "collected_at": "synced_by_this_call",
+  "dataset": "imf.reserves",
+  "delay": "unknown",
+  "derived_from": [],
+  "environment": null,
+  "feed": null,
+  "knowledge_time": "2026-09-25T10:03:22.577415Z",
+  "lag_days": 62.0,
+  "operation": null,
+  "pages_fetched": 1,
+  "provider": "imf",
+  "request": {
+   "as_of": null,
+   "countries": [
+    "CHN",
+    "USA",
+    "IMF",
+    "G001"
+   ],
+   "end": "2026-10-02",
+   "entities": null,
+   "start": "2024-10-01"
+  },
+  "route": "omni imf.reserves <- api.imf.org/external/sdmx/2.1/data/IMF.STA,IL/.TRGMV_REVS.USD.M (International Liquidity; CL_IL_COUNTRY for names)",
+  "schema_version": "1.1.0",
+  "stale": null,
+  "truncated": false,
+  "truncation_note": null,
+  "upstream_request_id": null
+ },
+ "risk": null,
+ "rows": [
+  {
+   "absent": null,
+   "country": "CHN",
+   "country_name": "China, People's Republic of",
+   "date": "2026-07-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M07",
+   "total_usd": 3500000000000.0
+  },
+  {
+   "absent": null,
+   "country": "USA",
+   "country_name": "United States",
+   "date": "2026-07-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M07",
+   "total_usd": 1100000000000.0
+  },
+  {
+   "absent": null,
+   "country": "CHN",
+   "country_name": "China, People's Republic of",
+   "date": "2026-08-01",
+   "entity": "economy",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M08",
+   "total_usd": 3520000000000.0
+  },
+  {
+   "absent": null,
+   "country": "G001",
+   "country_name": "World",
+   "date": "2026-08-01",
+   "entity": "aggregate",
+   "knowledge_time": "2026-09-25T10:03:22.577415Z",
+   "period": "2026-M08",
+   "total_usd": 13000000000000.0
+  }
+ ]
+}

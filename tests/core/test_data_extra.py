@@ -1,5 +1,5 @@
 """The data extra as the server sees it, with or without marketlens-data
-installed: the five capabilities are always declared, the 55 tools are
+installed: the five capabilities are always declared, the 58 tools are
 registered only when omni is importable, the README always lists them, the
 config file knows their settings, and doctor says what is missing. Nothing
 here imports omni (tests/data covers the tools themselves)."""
@@ -32,6 +32,9 @@ TOOLS = {
         "macro_jgb_yields",
         "macro_regional_fed_surveys",
         "credit_trace_aggregates",
+        "macro_gold_reserves",
+        "macro_total_reserves",
+        "macro_gold_price",
         "twse_taiex",
     ],
     "filings": [
@@ -146,7 +149,7 @@ def test_capabilities_are_declared_either_way(monkeypatch, installed):
     assert not (set(ALL_TOOLS) & names) or installed
 
 
-def test_the_55_tools(monkeypatch):
+def test_the_58_tools(monkeypatch):
     cat = catalog(monkeypatch, installed=True)
     for cap_id, names in TOOLS.items():
         for name in names:
@@ -155,7 +158,7 @@ def test_the_55_tools(monkeypatch):
             assert entry.plugin == "builtin:data"
             assert entry.spec.output_risk == ("external_text" if name in EXTERNAL_TEXT else "api_structured")
             assert entry.spec.golden_test.startswith("tests/data/test_"), name
-    assert len([t for t in cat.tools.values() if t.plugin == "builtin:data"]) == 55
+    assert len([t for t in cat.tools.values() if t.plugin == "builtin:data"]) == 58
     specs = {s.name: s for s in tools.all_specs()}
     assert set(specs) == set(ALL_TOOLS)
     assert specs["macro_series"].env == ("FRED_API_KEY",)
@@ -163,7 +166,15 @@ def test_the_55_tools(monkeypatch):
     assert specs["macro_bea_table"].env == ("BEA_API_KEY",)
     assert specs["macro_census_trade"].env == ("CENSUS_API_KEY",)
     assert specs["credit_trace_aggregates"].env == ("FINRA_API_CLIENT_ID", "FINRA_API_CLIENT_SECRET")
-    for name in ("macro_boj_series", "macro_boe_series", "macro_jgb_yields", "macro_regional_fed_surveys"):
+    for name in (
+        "macro_boj_series",
+        "macro_boe_series",
+        "macro_jgb_yields",
+        "macro_regional_fed_surveys",
+        "macro_gold_reserves",
+        "macro_total_reserves",
+        "macro_gold_price",
+    ):
         assert specs[name].env == (), name
     # TWSE's monthly revenue is keyless; every other filings tool reads SEC EDGAR
     assert specs["twse_monthly_revenue"].env == ()
@@ -185,7 +196,7 @@ def test_the_55_tools(monkeypatch):
         assert "as_of" in spec.input_model.model_fields or name == "macro_series_catalog", name
 
 
-@pytest.mark.parametrize(("installed", "count"), [(False, 51), (True, 103)])
+@pytest.mark.parametrize(("installed", "count"), [(False, 51), (True, 106)])
 def test_tools_json_counts(monkeypatch, capsys, installed, count):
     monkeypatch.setattr(runtime, "available", lambda: installed)
     assert cli.main(["tools", "--json"]) == 0
@@ -592,6 +603,7 @@ def test_source_table_order_and_keys():
         "boj",
         "boe",
         "mof",
+        "imf",
         "regionalfed",
         "finra",
     ]
@@ -601,9 +613,9 @@ def test_source_table_order_and_keys():
         ("FINRA_API_CLIENT_ID", "FINRA_API_CLIENT_SECRET"),
         True,
     )
-    assert [by[s].capability for s in ("census", "boj", "boe", "mof", "regionalfed", "finra")] == [
+    assert [by[s].capability for s in ("census", "boj", "boe", "mof", "imf", "regionalfed", "finra")] == [
         "macro"
-    ] * 6
+    ] * 7
     assert (by["fred"].variables, by["fred"].required) == (("FRED_API_KEY",), True)
     assert (by["bls"].variables, by["bls"].required) == (("BLS_API_KEY",), False)
     assert (by["bea"].variables, by["bea"].required) == (("BEA_API_KEY",), True)
@@ -653,6 +665,7 @@ def test_readiness_lines_with_nothing_set():
         "data source boj: keyless",
         "data source boe: keyless",
         "data source mof: keyless",
+        "data source imf: keyless",
         "data source regionalfed: keyless",
         "data source finra: missing FINRA_API_CLIENT_ID and FINRA_API_CLIENT_SECRET; its tools will refuse "
         "until it is set (free key: https://developer.finra.org/)",
@@ -719,16 +732,19 @@ def test_parity_list_shape():
     # Webull's six vendor datasets (2026-11-24), not planned: one person's subscription; 127
     # with the Labor Department's weekly claims (2026-11-25), second wave (needs DOL_API_KEY);
     # 131 with the G.17's release dates, the WPSR's schedule and the regional Fed banks' survey
-    # schedules (regionalfed.release_schedule, philfed.mbos_schedule) (2026-11-26), second wave.
-    assert len(parity.PARITY) == 131
+    # schedules (regionalfed.release_schedule, philfed.mbos_schedule) (2026-11-26), second wave;
+    # 135 with the IMF's gold and total reserves and gold price (mapped: macro_gold_reserves,
+    # macro_total_reserves, macro_gold_price) and the World Gold Council's estimates, not planned:
+    # licensed for one person's own use (2026-12-08).
+    assert len(parity.PARITY) == 135
     mapped = {k: v for k, v in parity.PARITY.items() if isinstance(v, parity.Mapped)}
     excluded = {k: v for k, v in parity.PARITY.items() if isinstance(v, parity.Excluded)}
-    assert (len(mapped), len(excluded)) == (57, 74)
+    assert (len(mapped), len(excluded)) == (60, 75)
     kinds = [v.kind for v in excluded.values()]
     assert {k: kinds.count(k) for k in set(kinds)} == {
         "covered": 8,
         "second_wave": 49,
-        "not_planned": 15,
+        "not_planned": 16,
         "internal": 2,
     }
     specs = {s.name for s in tools.all_specs()}

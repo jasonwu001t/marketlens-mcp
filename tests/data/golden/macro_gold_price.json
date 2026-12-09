@@ -1,0 +1,79 @@
+{
+ "absent": {},
+ "model": "marketlens.CommodityPrice",
+ "notes": [],
+ "offload": "auto",
+ "pagination": null,
+ "provenance": {
+  "as_of": null,
+  "authority": [
+   "official"
+  ],
+  "cached": false,
+  "collected_at": "synced_by_this_call",
+  "dataset": "imf.gold_price",
+  "delay": "unknown",
+  "derived_from": [],
+  "environment": null,
+  "feed": null,
+  "knowledge_time": "2026-09-09T18:30:55.319378Z",
+  "lag_days": 62.0,
+  "operation": null,
+  "pages_fetched": 1,
+  "provider": "imf",
+  "request": {
+   "as_of": null,
+   "end": "2026-10-02",
+   "start": "2021-10-01"
+  },
+  "route": "omni imf.gold_price <- api.imf.org/external/sdmx/2.1/data/IMF.RES,PCPS/G001.PGOLD.USD.M (Primary Commodity Price System)",
+  "schema_version": "1.1.0",
+  "stale": null,
+  "truncated": false,
+  "truncation_note": null,
+  "upstream_request_id": null
+ },
+ "risk": null,
+ "rows": [
+  {
+   "absent": null,
+   "commodity": "gold",
+   "date": "2026-05-01",
+   "indicator": "PGOLD",
+   "knowledge_time": "2026-09-09T18:30:55.319378Z",
+   "period": "2026-M05",
+   "price": 3300.5,
+   "unit": "US dollars per troy ounce"
+  },
+  {
+   "absent": null,
+   "commodity": "gold",
+   "date": "2026-06-01",
+   "indicator": "PGOLD",
+   "knowledge_time": "2026-09-09T18:30:55.319378Z",
+   "period": "2026-M06",
+   "price": 3350.25,
+   "unit": "US dollars per troy ounce"
+  },
+  {
+   "absent": null,
+   "commodity": "gold",
+   "date": "2026-07-01",
+   "indicator": "PGOLD",
+   "knowledge_time": "2026-09-09T18:30:55.319378Z",
+   "period": "2026-M07",
+   "price": 3400.0,
+   "unit": "US dollars per troy ounce"
+  },
+  {
+   "absent": null,
+   "commodity": "gold",
+   "date": "2026-08-01",
+   "indicator": "PGOLD",
+   "knowledge_time": "2026-09-09T18:30:55.319378Z",
+   "period": "2026-M08",
+   "price": 3425.75,
+   "unit": "US dollars per troy ounce"
+  }
+ ]
+}
