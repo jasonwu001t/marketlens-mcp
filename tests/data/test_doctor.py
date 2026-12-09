@@ -28,6 +28,7 @@ SOURCES = [
     "boj",
     "boe",
     "mof",
+    "imf",
     "regionalfed",
     "finra",
 ]

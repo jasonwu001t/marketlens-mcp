@@ -28,8 +28,10 @@ not the extra; FilingEvent by the extra's filings_events, XbrlFrameValue by
 sec_xbrl_frames, PayVsPerformance by sec_pay_vs_performance, EarningsGuidance,
 NonGaapFigure, EarningsReleaseFigure, ReleaseKpi, SegmentFact, ForeignQuarterlyFigure, IrDocument and IrTarget by
 the tools of the same datasets; TaiwanMonthlyRevenue by twse_monthly_revenue,
-IndexLevel by twse_taiex, FundExpenses by sec_fund_expenses and
-FinancialAccountsValue by fed_z1.
+IndexLevel by twse_taiex, FundExpenses by sec_fund_expenses,
+FinancialAccountsValue by fed_z1, and OfficialGoldHolding, OfficialReserves and
+CommodityPrice by macro_gold_reserves, macro_total_reserves and macro_gold_price
+(the IMF's).
 """
 
 from __future__ import annotations
@@ -164,6 +166,72 @@ class TraceAggregate(CanonicalModel):
     metric: str = Field(description="FINRA's field: advances, totalVolume, dealerCustomerVolume, ...")
     value: float | None = _unit("as_published", default=None, description="A count, volume or price")
     stamp_estimated: bool = Field(description="knowledge_time is marketlens-data's conservative rule")
+    knowledge_time: UtcDatetime = _known()
+
+
+class OfficialGoldHolding(CanonicalModel):
+    """One holder's official gold reserves for one month, as the IMF's International Liquidity
+    publishes them: an economy's monetary authorities, an institution (the IMF, the BIS, the ECB) or one
+    of the IMF's aggregates (G001 World, the regions)."""
+
+    schema_name: ClassVar[str] = "marketlens.OfficialGoldHolding"
+    time_column: ClassVar[str | None] = "date"
+    group_column: ClassVar[str | None] = "country"
+    value_columns: ClassVar[tuple[str, ...]] = ("tonnes",)
+
+    country: str = Field(description="The IMF's code: ISO 3166 alpha-3 for an economy, else G001, IMF, ...")
+    country_name: str | None = Field(default=None, description="The IMF's English name for the code")
+    entity: Literal["economy", "institution", "aggregate"] = Field(
+        description="economy, institution (holds gold of its own: IMF, BIS, ECB, regional central banks) "
+        "or aggregate (an IMF sum: World, Advanced Economies, ...; not a holder)"
+    )
+    date: Date = Field(description="The month's first day")
+    period: str = Field(description="The IMF's period code, e.g. 2026-M10")
+    troy_ounces: float | None = _unit(
+        "troy_ounces", default=None, description="Gold reserves (volume), as published"
+    )
+    tonnes: float | None = _unit("tonnes", default=None, description="The same quantity in metric tonnes")
+    value_xdr: float | None = _unit(
+        "XDR", default=None, description="Gold reserves at market value, in SDRs, as published (no USD value)"
+    )
+    knowledge_time: UtcDatetime = _known()
+
+
+class OfficialReserves(CanonicalModel):
+    """One holder's total official reserves for one month (gold at market value), in US dollars, as the
+    IMF's International Liquidity publishes them."""
+
+    schema_name: ClassVar[str] = "marketlens.OfficialReserves"
+    time_column: ClassVar[str | None] = "date"
+    group_column: ClassVar[str | None] = "country"
+    value_columns: ClassVar[tuple[str, ...]] = ("total_usd",)
+
+    country: str = Field(description="The IMF's code: ISO 3166 alpha-3 for an economy, else G001, IMF, ...")
+    country_name: str | None = Field(default=None, description="The IMF's English name for the code")
+    entity: Literal["economy", "institution", "aggregate"] = Field(
+        description="economy, institution or aggregate (an IMF sum such as G001 World)"
+    )
+    date: Date = Field(description="The month's first day")
+    period: str = Field(description="The IMF's period code, e.g. 2026-M10")
+    total_usd: float | None = _unit("USD", default=None, description="Total reserves, gold at market value")
+    knowledge_time: UtcDatetime = _known()
+
+
+class CommodityPrice(CanonicalModel):
+    """One period's price of a primary commodity, as the IMF's Primary Commodity Price System publishes it
+    (the period's average)."""
+
+    schema_name: ClassVar[str] = "marketlens.CommodityPrice"
+    time_column: ClassVar[str | None] = "date"
+    group_column: ClassVar[str | None] = "commodity"
+    value_columns: ClassVar[tuple[str, ...]] = ("price",)
+
+    commodity: str = Field(description="The commodity, e.g. gold")
+    indicator: str = Field(description="The IMF's indicator code, e.g. PGOLD")
+    date: Date = Field(description="The period's first day")
+    period: str = Field(description="The IMF's period code, e.g. 2026-M10")
+    price: float | None = _unit("as_published", default=None, description="The period's average, in `unit`")
+    unit: str = Field(description="The price's unit, e.g. US dollars per troy ounce")
     knowledge_time: UtcDatetime = _known()
 
 
@@ -1518,6 +1586,9 @@ DATA_MODELS: tuple[type[CanonicalModel], ...] = (
     CentralBankObservation,
     RegionalSurveyIndex,
     TraceAggregate,
+    OfficialGoldHolding,
+    OfficialReserves,
+    CommodityPrice,
     IndexLevel,
     Filing,
     FilingSearchHit,

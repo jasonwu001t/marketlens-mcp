@@ -1,8 +1,9 @@
 """Economic series: FRED/ALFRED with vintages, BLS, BEA NIPA tables, BLS
 release schedules and the FRED series catalogue; US trade by commodity and
 partner (Census), the Bank of Japan's and the Bank of England's series, the
-New York, Richmond, Kansas City and Dallas Fed business surveys and FINRA's
-TRACE market aggregates (capability ``macro``)."""
+New York, Richmond, Kansas City and Dallas Fed business surveys, FINRA's
+TRACE market aggregates, and the IMF's official gold and total reserves by
+economy and its gold price (capability ``macro``)."""
 
 from __future__ import annotations
 
@@ -16,8 +17,11 @@ from marketlens_mcp.plugin_api import ToolContext, ToolError, ToolOutput, ToolSp
 from marketlens_schema import AbsenceCode
 from marketlens_schema.data import (
     CentralBankObservation,
+    CommodityPrice,
     EconomicObservation,
     EconomicSeriesInfo,
+    OfficialGoldHolding,
+    OfficialReserves,
     RegionalSurveyIndex,
     ReleaseScheduleEntry,
     TraceAggregate,
@@ -34,6 +38,7 @@ GOLDEN = "tests/data/test_macro.py"
 _FRED_ID = re.compile(r"^[A-Z0-9_.]{1,40}$")
 _BLS_ID = re.compile(r"^[A-Z0-9]{5,30}$")
 _BEA_TABLE = re.compile(r"^T\d{5}[A-Z]?$")
+_IMF_CODE = re.compile(r"^[A-Z][A-Z0-9]{1,5}$")
 
 
 def _ids(pattern: re.Pattern[str], example: str):
@@ -246,6 +251,53 @@ REGIONAL_SURVEYS: dict[str, tuple[str, ...]] = {
 }
 
 
+def _imf_codes(values: list[str]) -> list[str]:
+    out = []
+    for v in values:
+        code = v.strip().upper()
+        if not _IMF_CODE.match(code):
+            raise ValueError(f"{v!r} is not an IMF code of a holder (e.g. USA, CHN, IMF or G001)")
+        out.append(code)
+    return list(dict.fromkeys(out))
+
+
+IMF_ENTITIES = ("economy", "institution", "aggregate")
+#: How marketlens-data dates the IMF's values (each IMF tool's description carries it).
+IMF_PIT_TEXT = (
+    "knowledge_time: on the first read, the month's end + 120 days or the IMF's update stamp, the earlier; a "
+    "month seen later is dated from the IMF's update, and a revision is a new vintage from it. Keyless."
+)
+IMF_CODES_DOC = (
+    "The IMF's codes of the holders to keep: ISO 3166 alpha-3 for an economy (USA, CHN, POL), IMF, BIS or "
+    "EZB (the ECB) for an institution, G001 for the IMF's World total (default: every holder)."
+)
+
+
+class ImfHoldingsInputs(Inputs):
+    countries: (
+        Annotated[
+            list[str],
+            Field(min_length=1, max_length=50),
+            AfterValidator(_imf_codes),
+        ]
+        | None
+    ) = Field(default=None, description=IMF_CODES_DOC)
+    entities: list[Literal[IMF_ENTITIES]] | None = Field(  # type: ignore[valid-type]
+        default=None,
+        description="Keep these kinds of holder: economy, institution (the IMF, the BIS, the ECB, regional "
+        "central banks), aggregate (the IMF's sums: G001 World, the regions). Default: all three.",
+    )
+    start: date | None = Field(default=None, description="First month (inclusive). Default: two years ago.")
+    end: date | None = Field(default=None, description="Last month (inclusive). Default: today.")
+    as_of: AsOf | None = common.as_of_field()
+
+
+class GoldPriceInputs(Inputs):
+    start: date | None = Field(default=None, description="First month (inclusive). Default: five years ago.")
+    end: date | None = Field(default=None, description="Last month (inclusive). Default: today.")
+    as_of: AsOf | None = common.as_of_field()
+
+
 class RegionalSurveyInputs(Inputs):
     bank: Literal["all", "newyork", "richmond", "kansascity", "dallas", "both"] = Field(
         default="all",
@@ -302,6 +354,12 @@ ROUTES.update(
         "data files and release schedules (linked from their survey pages)",
         "trace": "omni finra.trace_aggregates <- api.finra.org/data/group/fixedIncomeMarket "
         "(OAuth token from ews.fintech.finra.org)",
+        "imf_gold": "omni imf.gold_reserves <- api.imf.org/external/sdmx/2.1/data/IMF.STA,IL/"
+        ".RGV_REVS+RGOLDMV_REVS..M (International Liquidity; CL_IL_COUNTRY for names)",
+        "imf_reserves": "omni imf.reserves <- api.imf.org/external/sdmx/2.1/data/IMF.STA,IL/.TRGMV_REVS.USD.M "
+        "(International Liquidity; CL_IL_COUNTRY for names)",
+        "imf_gold_price": "omni imf.gold_price <- api.imf.org/external/sdmx/2.1/data/IMF.RES,PCPS/"
+        "G001.PGOLD.USD.M (Primary Commodity Price System)",
     }
 )
 SCHEDULES = {"cpi": "bls.cpi_schedule", "employment_situation": "bls.empsit_schedule"}
@@ -861,6 +919,167 @@ async def macro_jgb_yields(ctx: ToolContext, args: JgbInputs) -> ToolOutput:
     return common.output(ctx, s, YieldCurvePoint, rows, prov)
 
 
+def _imf_holdings(dataset: str, args: ImfHoldingsInputs, today: date):
+    """The window and the work of a read of one of the IMF's by-holder datasets."""
+    start, end = common.window(
+        "", args.start, args.end, default_start=common.years_ago(today, 2), default_end=today
+    )
+    start = start.replace(day=1)  # a monthly row is dated its month's first day
+    as_of = common.as_of_of(args.as_of)
+
+    def work(session: common.Session):
+        session.refresh(dataset, {})  # one slice: every holder, every month
+        where = {"country": args.countries} if args.countries else {}
+        return F.records(session.read(dataset, as_of=as_of, window=(start, end), **where))
+
+    return start, end, as_of, work
+
+
+def _imf_entity(value: object) -> str | None:
+    text = F.text(value)
+    return text if text in IMF_ENTITIES else None
+
+
+async def macro_gold_reserves(ctx: ToolContext, args: ImfHoldingsInputs) -> ToolOutput:
+    s = runtime.settings_of(ctx.settings)
+    start, end, as_of, work = _imf_holdings("imf.gold_reserves", args, ctx.now().date())
+    records, session = await common.run(ctx, s, work, source="imf")
+    kinds = set(args.entities or IMF_ENTITIES)
+    rows = []
+    for r in records:
+        entity, d = _imf_entity(r.get("entity")), F.day(r["date"])
+        if entity not in kinds or not F.within(d, start, end):
+            continue
+        rows.append(
+            common.row(
+                OfficialGoldHolding,
+                {
+                    "country": F.text(r["country"]),
+                    "country_name": F.text(r.get("country_name")),
+                    "entity": entity,
+                    "date": d,
+                    "period": F.text(r["period"]),
+                    "troy_ounces": F.number(r.get("troy_ounces")),
+                    "tonnes": F.number(r.get("tonnes")),
+                    "value_xdr": F.number(r.get("value_xdr")),
+                    "knowledge_time": F.instant(r["knowledge_time"]),
+                },
+            )
+        )
+    rows.sort(key=lambda r: (r.date, r.country))
+    prov = common.provenance(
+        ctx,
+        provider="imf",
+        route=ROUTES["imf_gold"],
+        datasets=("imf.gold_reserves",),
+        request={
+            "countries": args.countries,
+            "entities": args.entities,
+            "start": start,
+            "end": end,
+            "as_of": args.as_of,
+        },
+        as_of=as_of,
+        rows=rows,
+        session=session,
+        authority=["official"],
+    )
+    return common.output(ctx, s, OfficialGoldHolding, rows, prov)
+
+
+async def macro_total_reserves(ctx: ToolContext, args: ImfHoldingsInputs) -> ToolOutput:
+    s = runtime.settings_of(ctx.settings)
+    start, end, as_of, work = _imf_holdings("imf.reserves", args, ctx.now().date())
+    records, session = await common.run(ctx, s, work, source="imf")
+    kinds = set(args.entities or IMF_ENTITIES)
+    rows = []
+    for r in records:
+        entity, d = _imf_entity(r.get("entity")), F.day(r["date"])
+        if entity not in kinds or not F.within(d, start, end):
+            continue
+        rows.append(
+            common.row(
+                OfficialReserves,
+                {
+                    "country": F.text(r["country"]),
+                    "country_name": F.text(r.get("country_name")),
+                    "entity": entity,
+                    "date": d,
+                    "period": F.text(r["period"]),
+                    "total_usd": F.number(r.get("total_usd")),
+                    "knowledge_time": F.instant(r["knowledge_time"]),
+                },
+            )
+        )
+    rows.sort(key=lambda r: (r.date, r.country))
+    prov = common.provenance(
+        ctx,
+        provider="imf",
+        route=ROUTES["imf_reserves"],
+        datasets=("imf.reserves",),
+        request={
+            "countries": args.countries,
+            "entities": args.entities,
+            "start": start,
+            "end": end,
+            "as_of": args.as_of,
+        },
+        as_of=as_of,
+        rows=rows,
+        session=session,
+        authority=["official"],
+    )
+    return common.output(ctx, s, OfficialReserves, rows, prov)
+
+
+async def macro_gold_price(ctx: ToolContext, args: GoldPriceInputs) -> ToolOutput:
+    s = runtime.settings_of(ctx.settings)
+    as_of = common.as_of_of(args.as_of)
+    today = ctx.now().date()
+    start, end = common.window(
+        ctx.tool, args.start, args.end, default_start=common.years_ago(today, 5), default_end=today
+    )
+    start = start.replace(day=1)  # a month is dated its first day
+
+    def work(session: common.Session):
+        session.refresh("imf.gold_price", {})
+        return F.records(session.read("imf.gold_price", as_of=as_of, window=(start, end)))
+
+    records, session = await common.run(ctx, s, work, source="imf")
+    rows = []
+    for r in records:
+        d = F.day(r["date"])
+        if not F.within(d, start, end):
+            continue
+        rows.append(
+            common.row(
+                CommodityPrice,
+                {
+                    "commodity": "gold",
+                    "indicator": "PGOLD",
+                    "date": d,
+                    "period": F.text(r["period"]),
+                    "price": F.number(r.get("usd_per_troy_ounce")),
+                    "unit": "US dollars per troy ounce",
+                    "knowledge_time": F.instant(r["knowledge_time"]),
+                },
+            )
+        )
+    rows.sort(key=lambda r: r.date)
+    prov = common.provenance(
+        ctx,
+        provider="imf",
+        route=ROUTES["imf_gold_price"],
+        datasets=("imf.gold_price",),
+        request={"start": start, "end": end, "as_of": args.as_of},
+        as_of=as_of,
+        rows=rows,
+        session=session,
+        authority=["official"],
+    )
+    return common.output(ctx, s, CommodityPrice, rows, prov)
+
+
 def regional_jobs(bank: str, survey: str) -> list[tuple[str, str]]:
     """The (bank, survey) pairs a request names, of those marketlens-data collects; refused when
     it names none (New York's and Dallas's surveys are manufacturing only)."""
@@ -1253,6 +1472,64 @@ SPECS = (
         golden_test=GOLDEN,
         env=("FINRA_API_CLIENT_ID", "FINRA_API_CLIENT_SECRET"),
     ),
+    ToolSpec(
+        name="macro_gold_reserves",
+        capability="macro",
+        title="Official gold reserves by economy (IMF)",
+        description=common.describe(
+            "Each holder's official gold reserves by month from the IMF's International Liquidity: every "
+            "reporting economy, institutions holding gold of their own (IMF, BIS, ECB) and IMF aggregates "
+            "(G001 World, the regions); entity says which, so a ranking leaves aggregates out. troy_ounces as "
+            "published, tonnes the same quantity, value_xdr the IMF's market value in SDRs (it publishes no USD "
+            "value). Monthly from 1950; each holder's newest month varies. Default window: two years. "
+            + IMF_PIT_TEXT,
+            "lagged",
+        ),
+        readme="Official gold reserves by economy and month, tonnes and troy ounces (IMF)",
+        input_model=ImfHoldingsInputs,
+        output_model=OfficialGoldHolding,
+        provider="imf",
+        route=ROUTES["imf_gold"],
+        handler=macro_gold_reserves,
+        golden_test=GOLDEN,
+    ),
+    ToolSpec(
+        name="macro_total_reserves",
+        capability="macro",
+        title="Total reserves by economy (IMF)",
+        description=common.describe(
+            "Each holder's total official reserves by month, gold at market value, in US dollars, from the IMF's "
+            "International Liquidity: every reporting economy, institution and IMF aggregate (entity says "
+            "which; G001 is the World). Monthly from 1950; a holder's newest month varies. Default window: two "
+            "years. " + IMF_PIT_TEXT,
+            "lagged",
+        ),
+        readme="Total official reserves by economy and month, US dollars (IMF)",
+        input_model=ImfHoldingsInputs,
+        output_model=OfficialReserves,
+        provider="imf",
+        route=ROUTES["imf_reserves"],
+        handler=macro_total_reserves,
+        golden_test=GOLDEN,
+    ),
+    ToolSpec(
+        name="macro_gold_price",
+        capability="macro",
+        title="Gold price, monthly average (IMF)",
+        description=common.describe(
+            "The price of gold in US dollars per troy ounce, the month's average, as the IMF's Primary Commodity "
+            "Price System publishes it (PGOLD), monthly from 1992; the IMF publishes a month early the month "
+            "after. Default window: five years. " + IMF_PIT_TEXT,
+            "lagged",
+        ),
+        readme="Gold price in US dollars per troy ounce, monthly average (IMF)",
+        input_model=GoldPriceInputs,
+        output_model=CommodityPrice,
+        provider="imf",
+        route=ROUTES["imf_gold_price"],
+        handler=macro_gold_price,
+        golden_test=GOLDEN,
+    ),
 )
 
 DATASETS: dict[str, tuple[str, ...]] = {
@@ -1262,6 +1539,9 @@ DATASETS: dict[str, tuple[str, ...]] = {
     "macro_jgb_yields": ("mof.jgb_yields",),
     "macro_regional_fed_surveys": ("regionalfed.surveys",),
     "credit_trace_aggregates": ("finra.trace_aggregates",),
+    "macro_gold_reserves": ("imf.gold_reserves",),
+    "macro_total_reserves": ("imf.reserves",),
+    "macro_gold_price": ("imf.gold_price",),
     "macro_series": ("fred.series",),
     "macro_series_catalog": (),
     "macro_bls_series": ("bls.timeseries",),

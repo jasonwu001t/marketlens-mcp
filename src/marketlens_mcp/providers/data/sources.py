@@ -134,6 +134,12 @@ SOURCES: tuple[SourceKey, ...] = (
     SourceKey("boe", "The Bank of England", "macro", tools=("macro_boe_series",)),
     SourceKey("mof", "Japan's Ministry of Finance", "macro", tools=("macro_jgb_yields",)),
     SourceKey(
+        "imf",
+        "The International Monetary Fund",
+        "macro",
+        tools=("macro_gold_reserves", "macro_total_reserves", "macro_gold_price"),
+    ),
+    SourceKey(
         "regionalfed",
         "The New York, Richmond, Kansas City and Dallas Feds",
         "macro",

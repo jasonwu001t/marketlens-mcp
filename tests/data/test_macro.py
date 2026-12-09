@@ -1,8 +1,9 @@
 """macro_series, macro_series_catalog, macro_bls_series, macro_bea_table,
 macro_release_schedule, macro_census_trade, macro_boj_series, macro_boe_series,
-macro_regional_fed_surveys and credit_trace_aggregates against synthetic FRED,
-BLS, BEA, Census, Bank of Japan, Bank of England, Richmond Fed and FINRA
-payloads, and the New York and Dallas Feds' own trimmed pages and files."""
+macro_regional_fed_surveys, credit_trace_aggregates, macro_gold_reserves,
+macro_total_reserves and macro_gold_price against synthetic FRED, BLS, BEA,
+Census, Bank of Japan, Bank of England, Richmond Fed, FINRA and IMF payloads,
+and the New York and Dallas Feds' own trimmed pages and files."""
 
 from __future__ import annotations
 
@@ -868,3 +869,112 @@ def test_credit_trace_aggregates_needs_finras_api_client(tmp_path, upstream, mon
     assert err.code == "data_key_missing"
     assert "FINRA_API_CLIENT_ID and FINRA_API_CLIENT_SECRET" in err.message
     assert upstream.requests == []
+
+
+# --- macro_gold_reserves, macro_total_reserves, macro_gold_price (the IMF) ------------------------
+
+IMF = r"api\.imf\.org/external/sdmx/2\.1"
+
+
+def imf_routes(upstream):
+    """api.imf.org: International Liquidity's gold and total reserves, the Primary Commodity Price
+    System's gold, each flow's nodata answer (its UPDATE_DATE) and the IL country code list."""
+    from data_harness import fixture_text
+
+    def data(request):
+        path = request.url.path
+        nodata = dict(request.url.params).get("detail") == "nodata"
+        if "PCPS" in path:
+            return fixture_text("imf.pcps_nodata.csv" if nodata else "imf.pcps_gold.csv")
+        if nodata:
+            return fixture_text("imf.il_nodata.csv")
+        return fixture_text("imf.il_reserves.csv" if "TRGMV_REVS" in path else "imf.il_gold.csv")
+
+    upstream.add(rf"{IMF}/data/.+", data)
+    upstream.text_file(rf"{IMF}/codelist/IMF\.STA/CL_IL_COUNTRY/latest", "imf.cl_il_country.xml")
+
+
+GOLD = {"countries": ["CHN", "USA", "IMF", "G001"]}
+#: The IL nodata fixture's UPDATE_DATE.
+IL_UPDATED = "2026-09-25T10:03:22.577415Z"
+
+
+def test_macro_gold_reserves_golden(tmp_path, upstream):
+    imf_routes(upstream)
+    out = call("macro_gold_reserves", context(tmp_path), **GOLD)
+    doc = check_golden(out, "macro_gold_reserves")
+    rows = {(r["country"], r["period"]): r for r in doc["rows"]}
+    china = rows[("CHN", "2026-M08")]
+    assert (china["troy_ounces"], china["entity"], china["country_name"]) == (
+        70250000.0,
+        "economy",
+        "China, People's Republic of",
+    )
+    assert china["tonnes"] == pytest.approx(70250000 * 31.1034768 / 1e6)
+    assert china["value_xdr"] is None and china["absent"] == {"value_xdr": "no_data"}  # the IMF's NaN
+    assert rows[("IMF", "2026-M08")]["entity"] == "institution"
+    assert rows[("G001", "2026-M08")]["entity"] == "aggregate"
+    assert ("CHN", "2023-M01") not in rows  # before the default two years
+    # first read: a month's end + 120 days, or the IMF's update when that is earlier
+    assert rows[("CHN", "2026-M06")]["knowledge_time"] == IL_UPDATED
+    assert doc["provenance"]["authority"] == ["official"] and doc["provenance"]["provider"] == "imf"
+    asked = [r.url for r in upstream.requests]
+    assert any("RGV_REVS+RGOLDMV_REVS" in str(u) and "detail=dataonly" in str(u) for u in asked)
+
+
+def test_macro_gold_reserves_keeps_the_kinds_and_months_asked_for(tmp_path, upstream):
+    imf_routes(upstream)
+    economies = call("macro_gold_reserves", context(tmp_path), entities=["economy"])
+    assert {r.country for r in economies.rows} == {"CHN", "USA"}
+    window = call(
+        "macro_gold_reserves", context(tmp_path), countries=["CHN"], start="2026-07-15", end="2026-08-31"
+    )
+    assert [r.period for r in window.rows] == ["2026-M07", "2026-M08"]  # a start mid-month keeps its month
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="is not an IMF code"):
+        call("macro_gold_reserves", context(tmp_path), countries=["usa!"])
+
+
+def test_macro_gold_reserves_as_of_hides_what_was_not_yet_published(tmp_path, upstream):
+    imf_routes(upstream)
+    out = call("macro_gold_reserves", context(tmp_path), countries=["CHN"], as_of="2026-09-25T10:00:00Z")
+    assert [r.period for r in out.rows] == []  # every month in the window is dated by the update
+
+
+def test_macro_total_reserves_golden(tmp_path, upstream):
+    imf_routes(upstream)
+    out = call("macro_total_reserves", context(tmp_path), **GOLD)
+    doc = check_golden(out, "macro_total_reserves")
+    assert [(r["country"], r["period"], r["total_usd"]) for r in doc["rows"]] == [
+        ("CHN", "2026-M07", 3500000000000.0),
+        ("USA", "2026-M07", 1100000000000.0),
+        ("CHN", "2026-M08", 3520000000000.0),
+        ("G001", "2026-M08", 13000000000000.0),
+    ]  # the XDR row is not the USD series
+
+
+def test_macro_gold_price_golden(tmp_path, upstream):
+    imf_routes(upstream)
+    out = call("macro_gold_price", context(tmp_path))
+    doc = check_golden(out, "macro_gold_price")
+    assert [(r["period"], r["price"]) for r in doc["rows"]] == [
+        ("2026-M05", 3300.5),
+        ("2026-M06", 3350.25),
+        ("2026-M07", 3400.0),
+        ("2026-M08", 3425.75),
+    ]  # the index is not the price
+    assert {r["unit"] for r in doc["rows"]} == {"US dollars per troy ounce"}
+    assert doc["rows"][-1]["knowledge_time"] == "2026-09-09T18:30:55.319378Z"
+
+
+def test_the_world_gold_councils_figures_are_never_served():
+    """wgc.above_ground_stocks: licensed for one person's personal, non-commercial use (gold.org's
+    terms), so no tool reads it and the parity list says why (as Webull's)."""
+    from marketlens_mcp.providers.data import parity
+    from marketlens_mcp.providers.data.tools import datasets_by_tool
+
+    entry = parity.PARITY["wgc.above_ground_stocks"]
+    assert isinstance(entry, parity.Excluded) and entry.kind == "not_planned"
+    assert "personal, non-commercial use only" in entry.reason
+    assert not [t for t, ds in datasets_by_tool().items() for d in ds if d.startswith("wgc.")]

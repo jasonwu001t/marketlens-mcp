@@ -90,6 +90,9 @@ UNITS: Mapping[str, str] = {
     "USD_per_share": "US dollars per share",
     "times": "a multiple; 2.5 means 2.5 times",
     "ordinal": "a position in a list; 1 = first",
+    "troy_ounces": "fine troy ounces of gold (31.1034768 grams each)",
+    "tonnes": "metric tonnes (1,000 kilograms; of gold, 32,150.75 troy ounces)",
+    "XDR": "special drawing rights (SDRs), the IMF's unit of account",
 }
 
 

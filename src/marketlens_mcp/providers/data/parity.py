@@ -29,6 +29,12 @@ _WEBULL = (
     "Webull's vendor data, read with one person's own subscription, which may not be served to anyone "
     "else; SEC stays the source of truth"
 )
+#: The World Gold Council's estimates (owner, 2026-12-08): gold.org's terms allow personal,
+#: non-commercial use only and forbid distributing or displaying them without WGC's written consent.
+_WGC = (
+    "the World Gold Council's estimates of the world's gold by owner, typed in by one person under "
+    "gold.org's terms, which allow personal, non-commercial use only: never served to anyone else"
+)
 
 PARITY: dict[str, Mapped | Excluded] = {
     # macro
@@ -43,6 +49,9 @@ PARITY: dict[str, Mapped | Excluded] = {
     "mof.jgb_yields": Mapped(("macro_jgb_yields",)),
     "regionalfed.surveys": Mapped(("macro_regional_fed_surveys",)),
     "finra.trace_aggregates": Mapped(("credit_trace_aggregates",)),
+    "imf.gold_reserves": Mapped(("macro_gold_reserves",)),
+    "imf.reserves": Mapped(("macro_total_reserves",)),
+    "imf.gold_price": Mapped(("macro_gold_price",)),
     # SEC EDGAR
     "sec.submissions": Mapped(
         (
@@ -192,6 +201,7 @@ PARITY: dict[str, Mapped | Excluded] = {
     "webull.institution_holdings": Excluded("not_planned", _WEBULL),
     "webull.institutions": Excluded("not_planned", _WEBULL),
     "webull.news": Excluded("not_planned", _WEBULL),
+    "wgc.above_ground_stocks": Excluded("not_planned", _WGC),
     "sec.fund_tickers": Excluded("internal", _INTERNAL),
     "sec.ftd_cusips": Excluded("internal", _INTERNAL),
 }

@@ -20,6 +20,9 @@ NAMES = [
     "CentralBankObservation",
     "RegionalSurveyIndex",
     "TraceAggregate",
+    "OfficialGoldHolding",
+    "OfficialReserves",
+    "CommodityPrice",
     "IndexLevel",
     "Filing",
     "FilingSearchHit",
@@ -76,6 +79,9 @@ def test_schema_version_is_1_1_0():
 def test_units_added():
     for name in ("as_published", "USD_per_share", "times", "ordinal"):
         assert name in UNITS, name
+    # the IMF's gold tools (2026-12-08)
+    for name in ("troy_ounces", "tonnes", "XDR"):
+        assert name in UNITS, name
     # the 1.0 vocabulary is untouched
     for name in ("price", "USD", "fraction", "fraction_per_year", "percent_of_par", "count", "UTC"):
         assert name in UNITS
@@ -121,6 +127,11 @@ def _unit(model, field):
     [
         (d.EconomicObservation, "value", "as_published"),
         (d.EconomicObservation, "line_number", "ordinal"),
+        (d.OfficialGoldHolding, "troy_ounces", "troy_ounces"),
+        (d.OfficialGoldHolding, "tonnes", "tonnes"),
+        (d.OfficialGoldHolding, "value_xdr", "XDR"),
+        (d.OfficialReserves, "total_usd", "USD"),
+        (d.CommodityPrice, "price", "as_published"),
         (d.EconomicObservation, "knowledge_time", "UTC"),
         (d.FilingSearchHit, "knowledge_time", "UTC"),
         (d.XbrlFact, "value", "as_published"),
@@ -164,6 +175,9 @@ def test_field_units(model, field, expected):
     ("model", "time", "group", "values"),
     [
         (d.EconomicObservation, "date", "series_id", ("value",)),
+        (d.OfficialGoldHolding, "date", "country", ("tonnes",)),
+        (d.OfficialReserves, "date", "country", ("total_usd",)),
+        (d.CommodityPrice, "date", "commodity", ("price",)),
         (d.EconomicSeriesInfo, None, "series_id", ()),
         (d.ReleaseScheduleEntry, "scheduled_at", "release", ()),
         (d.Filing, "accepted_at", "ticker", ()),

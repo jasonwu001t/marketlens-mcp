@@ -19,6 +19,7 @@ from test_macro import (
     boj_routes,
     census_routes,
     fred_routes,
+    imf_routes,
     jgb_routes,
     regional_routes,
     trace_routes,
@@ -100,7 +101,15 @@ def test_no_tool_writes_to_stdout(tmp_path, upstream, keys, frozen_clock, capsys
     fdic_routes(upstream, monkeypatch)  # SEC's ticker list with two banks' holders added
     mmf_routes(upstream)
     twse_routes(upstream)
-    for routes in (census_routes, boj_routes, boe_routes, jgb_routes, regional_routes, trace_routes):
+    for routes in (
+        census_routes,
+        boj_routes,
+        boe_routes,
+        jgb_routes,
+        regional_routes,
+        trace_routes,
+        imf_routes,
+    ):
         routes(upstream)
     capsys.readouterr()
     answered = 0
@@ -109,7 +118,7 @@ def test_no_tool_writes_to_stdout(tmp_path, upstream, keys, frozen_clock, capsys
         answered += bool(out.rows)
     captured = capsys.readouterr()
     assert captured.out == ""
-    assert answered == 55
+    assert answered == 58
 
 
 def test_the_placeholder_contact_warning_never_reaches_stdout(

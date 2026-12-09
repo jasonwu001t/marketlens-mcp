@@ -15,7 +15,8 @@ MACRO = CapabilitySpec(
     "payrolls, GDP, ...), BLS release schedules and the series catalogue; US trade by commodity and "
     "partner (Census), Bank of Japan and Bank of England series, JGB yields (Ministry of Finance), the New York, "
     "Richmond, Kansas City and Dallas Fed "
-    f"surveys, FINRA's TRACE bond market aggregates and the TAIEX (Taiwan Stock Exchange). {NEEDS}",
+    "surveys, FINRA's TRACE bond market aggregates, the TAIEX (Taiwan Stock Exchange), and the IMF's "
+    f"official gold and total reserves by economy and its monthly gold price. {NEEDS}",
     True,
 )
 FILINGS = CapabilitySpec(

@@ -1,0 +1,113 @@
+{
+  "$defs": {
+    "AbsenceCode": {
+      "description": "Why a value is None. Never served as 0.",
+      "enum": [
+        "not_provided_by_source",
+        "not_applicable",
+        "not_entitled",
+        "no_data",
+        "insufficient_data",
+        "not_recovered",
+        "no_match",
+        "withheld",
+        "source_error",
+        "unparseable"
+      ],
+      "title": "AbsenceCode",
+      "type": "string"
+    }
+  },
+  "$id": "urn:marketlens:schema:1:marketlens.OfficialReserves",
+  "additionalProperties": false,
+  "description": "One holder's total official reserves for one month (gold at market value), in US dollars, as the\nIMF's International Liquidity publishes them.",
+  "properties": {
+    "absent": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/AbsenceCode"
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Per-row reasons for None fields: field name -> AbsenceCode",
+      "title": "Absent"
+    },
+    "country": {
+      "description": "The IMF's code: ISO 3166 alpha-3 for an economy, else G001, IMF, ...",
+      "title": "Country",
+      "type": "string"
+    },
+    "country_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The IMF's English name for the code",
+      "title": "Country Name"
+    },
+    "date": {
+      "description": "The month's first day",
+      "format": "date",
+      "title": "Date",
+      "type": "string"
+    },
+    "entity": {
+      "description": "economy, institution or aggregate (an IMF sum such as G001 World)",
+      "enum": [
+        "economy",
+        "institution",
+        "aggregate"
+      ],
+      "title": "Entity",
+      "type": "string"
+    },
+    "knowledge_time": {
+      "description": "When the value became knowable under the dataset's point-in-time policy",
+      "format": "date-time",
+      "title": "Knowledge Time",
+      "type": "string",
+      "x-role": "available",
+      "x-unit": "UTC"
+    },
+    "period": {
+      "description": "The IMF's period code, e.g. 2026-M10",
+      "title": "Period",
+      "type": "string"
+    },
+    "total_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Total reserves, gold at market value",
+      "title": "Total Usd",
+      "x-unit": "USD"
+    }
+  },
+  "required": [
+    "country",
+    "entity",
+    "date",
+    "period",
+    "knowledge_time"
+  ],
+  "title": "OfficialReserves",
+  "type": "object",
+  "x-schema-version": "1.1.0"
+}

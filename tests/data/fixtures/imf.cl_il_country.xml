@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<mes:Structure xmlns:mes="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/message" xmlns:str="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/structure" xmlns:com="http://www.sdmx.org/resources/sdmxml/schemas/v2_1/common">
+  <mes:Structures>
+    <str:Codelists>
+      <str:Codelist agencyID="IMF.STA" id="CL_IL_COUNTRY" version="5.1.0">
+        <com:Name xml:lang="en">Country</com:Name>
+        <str:Code id="USA"><com:Name xml:lang="en">United States</com:Name></str:Code>
+        <str:Code id="CHN"><com:Name xml:lang="en">China, People's Republic of</com:Name></str:Code>
+        <str:Code id="IMF"><com:Name xml:lang="en">International Monetary Fund (IMF)</com:Name></str:Code>
+        <str:Code id="G001"><com:Name xml:lang="en">World</com:Name></str:Code>
+      </str:Codelist>
+    </str:Codelists>
+  </mes:Structures>
+</mes:Structure>
