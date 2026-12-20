@@ -735,14 +735,15 @@ def test_parity_list_shape():
     # schedules (regionalfed.release_schedule, philfed.mbos_schedule) (2026-11-26), second wave;
     # 135 with the IMF's gold and total reserves and gold price (mapped: macro_gold_reserves,
     # macro_total_reserves, macro_gold_price) and the World Gold Council's estimates, not planned:
-    # licensed for one person's own use (2026-12-08).
-    assert len(parity.PARITY) == 135
+    # licensed for one person's own use (2026-12-08); 136 with Alpaca's crypto snapshot (2026-12-19:
+    # read on demand for the app's top bar), covered: crypto_snapshots reads it directly.
+    assert len(parity.PARITY) == 136
     mapped = {k: v for k, v in parity.PARITY.items() if isinstance(v, parity.Mapped)}
     excluded = {k: v for k, v in parity.PARITY.items() if isinstance(v, parity.Excluded)}
-    assert (len(mapped), len(excluded)) == (60, 75)
+    assert (len(mapped), len(excluded)) == (60, 76)
     kinds = [v.kind for v in excluded.values()]
     assert {k: kinds.count(k) for k in set(kinds)} == {
-        "covered": 8,
+        "covered": 9,
         "second_wave": 49,
         "not_planned": 16,
         "internal": 2,
