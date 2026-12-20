@@ -174,7 +174,7 @@ def test_calendar_earnings_history_golden(tmp_path, upstream, frozen_clock):
 
 
 def holiday_routes(upstream):
-    upstream.text_file(r"www\.nyse\.com/markets/hours-calendars", "nyse.hours_calendars.html")
+    upstream.text_file(r"www\.nyse\.com/trade/hours-calendars", "nyse.hours_calendars.html")
     upstream.text_file(
         r"www\.sifma\.org/resources/guides-playbooks/holiday-schedule", "sifma.holiday_schedule.html"
     )
