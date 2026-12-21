@@ -36,7 +36,8 @@ FED_TREASURY = CapabilitySpec(
     "Federal Reserve and Treasury",
     "FOMC meetings, statements, economic projections with the dot plot, minutes and the Beige Book, NY Fed "
     "reference rates (SOFR, EFFR, ...), the Treasury par yield curve, Treasury auctions, debt to the penny "
-    "and the Treasury's cash balance; the Z.1 Financial Accounts (households' net worth, corporate equities); "
+    "and the Treasury's cash balance; the Z.1 Financial Accounts (households' net worth, corporate equities, who holds "
+    "Treasuries); "
     "the FDIC's bank financials and industry aggregates and the SEC's money "
     f"market fund statistics. {NEEDS}",
     True,

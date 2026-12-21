@@ -168,7 +168,8 @@ Z1Series = Annotated[list[str], Field(min_length=1, max_length=50), AfterValidat
 class Z1Inputs(Inputs):
     tables: Z1Tables | None = Field(
         default=None,
-        description="Z.1 tables by the release's id (S1M.b, the old B.101; F51.1.s, the old L.224). Default: "
+        description="Z.1 tables by the release's id (S1M.b, the old B.101; F51.1.s, the old L.224; F3.2.s, "
+        "the old L.210). Default: "
         "every table marketlens-data collects.",
     )
     series: Z1Series | None = Field(
@@ -1018,15 +1019,15 @@ SPECS: tuple[ToolSpec, ...] = (
         common.describe(
             "The Federal Reserve Board's Z.1 Financial Accounts of the United States, the tables "
             "marketlens-data collects (sources.yaml fedboard.z1_tables; default S1M.b, the old B.101 "
-            "households and nonprofits balance sheet with net worth, FL152090005.Q, and F51.1.s, the old "
-            "L.224 corporate equities levels): every series and quarter, from the release's per-table CSVs "
-            "and dictionary, value in the dictionary's unit and value_usd with millions multiplied out. "
+            "households' balance sheet, net worth FL152090005.Q; F51.1.s, the old L.224 corporate "
+            "equities; F3.2.s, the old L.210 Treasury securities by holder): every series and quarter, from the release's per-table CSVs "
+            "and dictionary, value in the dictionary's unit and value_usd in dollars. "
             "Figures are the current release's; a quarter is knowable at 12:00 ET of the release that first "
             "carried it (the release-dates page), one before the page's oldest at that release "
             "(stamp_estimated); a revised value is a new vintage at the fetch that saw it. Keyless.",
             "lagged",
         ),
-        "Z.1 Financial Accounts tables (households' net worth, corporate equities)",
+        "Z.1 Financial Accounts tables (households' net worth, corporate equities, who holds Treasuries)",
         Z1Inputs,
         FinancialAccountsValue,
         "fedboard",

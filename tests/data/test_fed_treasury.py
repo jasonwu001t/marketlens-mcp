@@ -356,11 +356,19 @@ Z1_FILES = {
     "data_dictionary/F51_1_s.txt": (
         f"LM893064105.Q\tAll sectors; corporate equities; asset\tLine 1\tF51.1.s Corporate equities\t{Z1_UNIT}\n"
     ),
+    "csv/F3_2_s.csv": "date,FL313161105.Q,LM763061100.Q\n2026:Q1,30000000,1800000\n2026:Q2,31010000,ND\n",
+    "data_dictionary/F3_2_s.txt": (
+        f"FL313161105.Q\tFederal government; total marketable Treasury securities; liability\tLine 1\t"
+        f"F3.2.s Treasury securities\t{Z1_UNIT}\n"
+        f"LM763061100.Q\tU.S.-chartered depository institutions; Treasury securities; asset\tLine 12\t"
+        f"F3.2.s Treasury securities\t{Z1_UNIT}\n"
+    ),
     # a table marketlens-data's sources.yaml does not name: never read
     "csv/F4_1_s.csv": "date,FL103163003.Q\n2026:Q2,1\n",
 }
 Z1_MAPPING = (
     "new,old,title\nS1M.b,B.101,Households and nonprofit organizations\nF51.1.s,L.224,Corporate equities\n"
+    "F3.2.s,L.210,Treasury securities\n"
 )
 Z1_MODIFIED = "Fri, 11 Sep 2026 16:00:14 GMT"
 
@@ -404,12 +412,13 @@ def test_fed_z1_golden(tmp_path, upstream, frozen_clock):
     z1_routes(upstream)
     out = call("fed_z1", context(tmp_path))
     doc = check_golden(out, "fed_z1")
-    assert [(r["table"], r["series"], r["date"]) for r in doc["rows"]][:5] == [
+    assert [(r["table"], r["series"], r["date"]) for r in doc["rows"]][:6] == [
+        ("F3.2.s", "FL313161105.Q", "2026-03-31"),
+        ("F3.2.s", "FL313161105.Q", "2026-06-30"),
+        ("F3.2.s", "LM763061100.Q", "2026-03-31"),
         ("F51.1.s", "LM893064105.Q", "2026-03-31"),
         ("F51.1.s", "LM893064105.Q", "2026-06-30"),
         ("S1M.b", "FL152000005.Q", "2025-09-30"),
-        ("S1M.b", "FL152000005.Q", "2025-12-31"),
-        ("S1M.b", "FL152000005.Q", "2026-03-31"),
     ]
     by = {(r["series"], r["date"]): r for r in doc["rows"]}
     worth = by[("FL152090005.Q", "2026-03-31")]
@@ -428,7 +437,9 @@ def test_fed_z1_golden(tmp_path, upstream, frozen_clock):
     # the current release's quarter, at the ZIP's Last-Modified; ND is no row
     assert by[("FL152000005.Q", "2026-06-30")]["knowledge_time"] == "2026-09-11T16:00:14Z"
     assert ("FL152090005.Q", "2026-06-30") not in by
-    assert {r["table"] for r in doc["rows"]} == {"S1M.b", "F51.1.s"}  # F4.1.s is not collected
+    assert {r["table"] for r in doc["rows"]} == {"S1M.b", "F51.1.s", "F3.2.s"}  # F4.1.s is not collected
+    banks = by[("LM763061100.Q", "2026-03-31")]
+    assert (banks["old_table"], banks["line"], banks["value_usd"]) == ("L.210", 12, 1800000000000.0)
     assert doc["provenance"]["authority"] == ["official"] and doc["notes"] == []
 
 
@@ -458,7 +469,7 @@ def test_fed_z1_names_a_table_it_does_not_collect(tmp_path, upstream, frozen_clo
     assert out.rows == []
     assert out.notes == [
         "marketlens-data collects only the Z.1 tables its sources.yaml names (fedboard.z1_tables: S1M.b, "
-        "F51.1.s), so F4.1.s has no rows: add it there to collect it."
+        "F51.1.s, F3.2.s), so F4.1.s has no rows: add it there to collect it."
     ]
     with pytest.raises(ValueError, match="not a Z.1 series id"):
         call("fed_z1", context(tmp_path), series=["NOTASERIES"])
