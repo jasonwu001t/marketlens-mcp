@@ -43,6 +43,7 @@ def test_missing_default_file_means_all_defaults():
     assert c.results["query_max_bytes"] == 24000
     assert c.results["query_timeout_seconds"] == 10
     assert c.results["query_memory_limit"] == "1GB"
+    assert c.results["query_answer_limit"] == "32MB"
     assert c.results["ttl_hours"] == 24
     assert c.results["max_store_gb"] == 5
     assert c.results["export_dir"] is None

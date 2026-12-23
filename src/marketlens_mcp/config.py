@@ -70,6 +70,7 @@ results:
   query_max_bytes: 24000
   query_timeout_seconds: 10
   query_memory_limit: 1GB
+  query_answer_limit: 32MB  # the most a results_query answer may hold; a larger one is refused
   ttl_hours: 24
   max_store_gb: 5
   export_dir: null        # absolute path of an existing folder; required for results.export
@@ -192,6 +193,11 @@ class _Size(_Rule):
         return float(number) * _SIZE_UNITS[unit]
 
 
+def size_bytes(value: str) -> int:
+    """The bytes in a size such as 1GB or 512MiB, as DuckDB reads it (KB = 1000 bytes, KiB = 1024)."""
+    return int(_Size.bytes(value))
+
+
 class _Version(_Rule):
     type_text = "1"
 
@@ -235,6 +241,7 @@ SCHEMA: dict[str, Any] = {
         "query_max_bytes": _Int(1000, 200000),
         "query_timeout_seconds": _Num(1, 120),
         "query_memory_limit": _Size("64MB"),  # far below it DuckDB runs out of memory storing any result
+        "query_answer_limit": _Size("1MB"),
         "ttl_hours": _Num(1, 168),
         "max_store_gb": _Num(0.1, 100),
         "export_dir": _OptStr(),
