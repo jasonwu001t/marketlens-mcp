@@ -10,7 +10,9 @@ here into the async handlers the manifest needs:
 * ``query_handler``: DuckDB work over stored results (``results_query``,
   ``results_sample``, the analytics tools) runs in one query thread, one call
   at a time, so concurrent queries never multiply
-  ``results.query_memory_limit``. Storing an answer is not queued there: its
+  ``results.query_memory_limit``; ``results_query``'s statement runs in a
+  process of its own, started from that thread (``results/query_child.py``),
+  whose answer is at most ``results.query_answer_limit``. Storing an answer is not queued there: its
   summary, a DuckDB connection under the same limit, runs in the thread that
   stores it (``pipeline.execute`` stores a tool's answer in the default pool),
   beside a query and other stores.

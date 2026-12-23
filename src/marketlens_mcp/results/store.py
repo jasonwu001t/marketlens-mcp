@@ -22,7 +22,11 @@ import logging
 import os
 import pathlib
 import secrets
+import signal
+import subprocess
+import sys
 import threading
+import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -35,6 +39,7 @@ import pyarrow.parquet as pq
 from marketlens_schema import BUILTIN_MODELS, SCHEMA_VERSION, CanonicalModel, PaginationState, Provenance
 
 from .. import paths
+from ..config import size_bytes
 from ..results_api import (
     RESULT_ID_RE,
     AbsenceReason,
@@ -67,6 +72,33 @@ _NESTED_PREFIXES = ("STRUCT", "MAP")
 
 log = logging.getLogger("marketlens")
 
+#: DuckDB's worker threads per connection, the server's and a query process's alike.
+QUERY_THREADS = 2
+#: The process a ``results_query`` statement runs in (``query_child``; ``FileResultStore.query``).
+QUERY_CHILD = pathlib.Path(__file__).with_name("query_child.py")
+#: How long past ``results.query_timeout_seconds`` the server waits for that process to start, load the results
+#: the statement reads and hand its answer over, before it is stopped and the query answers ``sql_timeout``.
+QUERY_CHILD_GRACE_SECONDS = 30.0
+#: Rows per Arrow batch the query process reads; its byte budget is checked after each.
+QUERY_CHILD_BATCH_ROWS = 1024
+#: Address space the query process may map, past what it maps once DuckDB has connected, beyond
+#: ``results.query_memory_limit`` and twice the answer budget (``results.query_answer_limit``): thread stacks, malloc
+#: arenas, the libraries' own allocations. Measured on Linux (aarch64, DuckDB 1.5.6, pyarrow's system pool, two malloc
+#: arenas) with a 64MB memory limit and a 32MB answer limit: a grouping, a self join, a window, a sort and 50,000 rows
+#: over a 200,000-row result each answer with 32 MiB of it. So the process's memory is what those two settings say,
+#: near enough for a host that caps the server's memory to plan them from it (README). An allocation past the cap
+#: fails before any of it is touched: the statement is refused as out of memory.
+QUERY_CHILD_SLACK_BYTES = 64 * 2**20
+#: The environment the query process is given: no key, no token, nothing of the server's settings.
+_CHILD_ENV = ("PATH", "SYSTEMROOT", "LANG", "LC_ALL")
+#: And glibc's malloc held to two arenas: each one more reserves 64 MiB of the capped address space.
+_CHILD_MALLOC = {"MALLOC_ARENA_MAX": "2"}
+#: How a query process that ran out of memory ends on POSIX: killed by the kernel, or aborted by a failed
+#: allocation.
+_DIED_OF_MEMORY = frozenset(
+    -getattr(signal, name) for name in ("SIGKILL", "SIGABRT", "SIGSEGV", "SIGBUS") if hasattr(signal, name)
+)
+
 
 @dataclass(frozen=True)
 class StoreLimits:
@@ -78,6 +110,7 @@ class StoreLimits:
     query_max_bytes: int = 24_000
     query_timeout_seconds: float = 10
     query_memory_limit: str = "1GB"
+    query_answer_limit: str = "32MB"
     ttl_hours: float = 24
     max_bytes: int = 5 * 2**30
     fetch_max_rows: int = 50_000
@@ -92,11 +125,17 @@ class StoreLimits:
             query_max_bytes=results["query_max_bytes"],
             query_timeout_seconds=results["query_timeout_seconds"],
             query_memory_limit=results["query_memory_limit"],
+            query_answer_limit=results.get("query_answer_limit", cls.query_answer_limit),
             ttl_hours=results["ttl_hours"],
             max_bytes=int(results["max_store_gb"] * 2**30),
             fetch_max_rows=fetch_max_rows,
             export_dir=results.get("export_dir"),
         )
+
+    @property
+    def query_answer_bytes(self) -> int:
+        """``query_answer_limit`` in bytes: the most a ``results_query`` answer may hold, as Arrow holds it."""
+        return size_bytes(self.query_answer_limit)
 
 
 @dataclass(frozen=True)
@@ -149,7 +188,7 @@ def connect(limits: StoreLimits) -> duckdb.DuckDBPyConnection:
         config={
             "autoinstall_known_extensions": False,
             "autoload_known_extensions": False,
-            "threads": 2,
+            "threads": QUERY_THREADS,
             "memory_limit": limits.query_memory_limit,
             "max_temp_directory_size": "0B",
         },
@@ -501,18 +540,19 @@ class FileResultStore:
         return build_marker(info, preview, notes=notes, models=self.models)
 
     def query(self, sql: str, *, max_rows: int, store: bool = False) -> QueryOutcome:
-        """Guard, force the limit, run in a locked-down connection (5.4)."""
+        """Guard, force the limit, run in a locked-down connection in a process of its own (5.4;
+        ``query_child``), whose answer is at most ``results.query_answer_limit`` as Arrow holds it."""
         checked = guard.check(sql, live_ids=self.live_ids(), gone=self._gone)
         cap = self.limits.fetch_max_rows if store else max_rows
         executed = guard.render(guard.force_limit(checked.ast, cap))
-        with self.open(checked.result_ids) as session:
-            try:
-                table = session.query(executed)
-            except QueryRefused as exc:
-                if exc.code == "sql_error":
-                    exc.hint = guard.error_hint(exc.message, checked.ast)
-                raise
-            risks = {session.info(rid).risk for rid in checked.result_ids}
+        infos = {rid: self.info(rid) for rid in dict.fromkeys(checked.result_ids)}
+        try:
+            table = self._run_apart(executed, list(infos), rows=cap + 1)
+        except QueryRefused as exc:
+            if exc.code == "sql_error":
+                exc.hint = guard.error_hint(exc.message, checked.ast)
+            raise
+        risks = {info.risk for info in infos.values()}
         truncated = table.num_rows > cap
         table, renamed = unique_names(table.slice(0, cap))
         table, notes = _plain_types(table, self.limits)
@@ -595,6 +635,75 @@ class FileResultStore:
             raise QueryRefused("sql_error", guard.scrub(text, str(self._root.cache_dir))[:500]) from None
         finally:
             timer.cancel()
+
+    def _run_apart(self, executed: str, result_ids: Sequence[str], *, rows: int) -> pa.Table:
+        """``executed`` over ``result_ids`` in a query process (``query_child``): at most ``rows`` rows and
+        ``results.query_answer_limit`` bytes come back, or a ``QueryRefused`` says why not. An end of that
+        process that is not the statement's (it wrote more than it may, or failed without an answer) is a
+        ``RuntimeError``: the server's fault, not the query's."""
+        limits = self.limits
+        spec = {
+            "tables": [[rid, str(self._parquet(rid))] for rid in result_ids],
+            "sql": executed,
+            "threads": QUERY_THREADS,
+            "memory_limit": limits.query_memory_limit,
+            "timeout": limits.query_timeout_seconds,
+            "max_rows": rows,
+            "max_bytes": limits.query_answer_bytes,
+            "batch_rows": QUERY_CHILD_BATCH_ROWS,
+            "address_space": size_bytes(limits.query_memory_limit)
+            + 2 * limits.query_answer_bytes
+            + QUERY_CHILD_SLACK_BYTES,
+            "path": [p for p in sys.path if p],
+        }
+        ran = _ask_child(
+            spec,
+            timeout=limits.query_timeout_seconds + QUERY_CHILD_GRACE_SECONDS,
+            most=limits.query_answer_bytes + 2**20,  # the answer, its framing and the line before it
+        )
+        if ran.over:
+            raise RuntimeError("the query process wrote more than an answer may hold")
+        if ran.code is None:
+            raise QueryRefused("sql_timeout", self._too_slow())
+        if ran.code != 0:
+            if ran.code in _DIED_OF_MEMORY:
+                raise QueryRefused("sql_out_of_memory", self._out_of_memory(""))
+            raise RuntimeError(f"the query process failed (exit {ran.code})")
+        end = ran.out.find(b"\n")
+        answer = json.loads(bytes(ran.out[:end])) if end >= 0 else {}
+        error = answer.get("error")
+        if error is not None:
+            kind = error.get("kind")
+            text = guard.scrub(guard._first_line(str(error.get("message", ""))), str(self._root.cache_dir))
+            if kind == "timeout":
+                raise QueryRefused("sql_timeout", self._too_slow())
+            if kind == "too_large":
+                raise QueryRefused(
+                    "sql_answer_too_large",
+                    f"The answer is larger than results.query_answer_limit ({limits.query_answer_limit}): "
+                    f"{int(error['rows']):,} row(s) read held {int(error['bytes']):,} bytes in memory, so the "
+                    "query was stopped. Select fewer columns or rows, cut long text (left(col, 200)), or "
+                    "aggregate.",
+                )
+            if kind == "memory":
+                raise QueryRefused("sql_out_of_memory", self._out_of_memory(text[:300]))
+            if kind == "duckdb":
+                raise QueryRefused("sql_error", text[:500])
+            raise RuntimeError(f"the query process failed ({error.get('type', kind)})")
+        if "ok" not in answer:
+            raise RuntimeError("the query process ended without an answer")
+        return pa.ipc.open_stream(pa.py_buffer(memoryview(ran.out)[end + 1 :])).read_all()
+
+    def _too_slow(self) -> str:
+        return f"The query ran longer than {self.limits.query_timeout_seconds:g} seconds and was stopped."
+
+    def _out_of_memory(self, detail: str) -> str:
+        said = f" ({detail})" if detail else ""
+        return (
+            f"The query ran out of memory and was stopped{said}: it may use results.query_memory_limit "
+            f"({self.limits.query_memory_limit}) in DuckDB. Select fewer rows or columns, cut long text "
+            "(left(col, 200)), or aggregate."
+        )
 
     def _columns(
         self,
@@ -710,3 +819,59 @@ class FileResultStore:
             first_rows=first,
             last_rows=last,
         )
+
+
+@dataclass
+class _Ran:
+    """How a query process ended: its exit code (None: stopped at the deadline), what it wrote, and whether it
+    wrote more than it may (it was stopped then)."""
+
+    code: int | None
+    out: bytearray
+    over: bool = False
+
+
+def _ask_child(spec: Mapping[str, Any], *, timeout: float, most: int) -> _Ran:
+    """Start a query process (``QUERY_CHILD``) with this interpreter, hand it ``spec``, read what it writes
+    until it ends or ``timeout`` seconds pass. At most ``most`` bytes are read: a process that writes more,
+    or runs past the deadline, is killed."""
+    env = {**{name: os.environ[name] for name in _CHILD_ENV if name in os.environ}, **_CHILD_MALLOC}
+    proc = subprocess.Popen(  # noqa: S603 - this interpreter and this package's own file, no shell
+        [sys.executable, "-I", "-B", "-P", str(QUERY_CHILD)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=env,
+        close_fds=True,
+    )
+    ran = _Ran(code=None, out=bytearray())
+
+    def read() -> None:
+        while block := proc.stdout.read1(2**16):  # type: ignore[union-attr]
+            if len(ran.out) + len(block) > most:
+                ran.over = True
+                proc.kill()
+                return
+            ran.out.extend(block)
+
+    deadline = time.monotonic() + timeout
+    reader = threading.Thread(target=read, name="marketlens-query-child", daemon=True)
+    try:
+        reader.start()
+        with contextlib.suppress(OSError):  # it may have ended already: its exit code says why
+            proc.stdin.write(json.dumps(spec).encode("utf-8"))  # type: ignore[union-attr]
+            proc.stdin.close()  # type: ignore[union-attr]
+        reader.join(max(0.0, deadline - time.monotonic()))
+        try:
+            ran.code = None if reader.is_alive() else proc.wait(max(0.1, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            ran.code = None
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        reader.join()
+        with contextlib.suppress(OSError):  # closed above, unless the write failed
+            proc.stdin.close()  # type: ignore[union-attr]
+        proc.stdout.close()  # type: ignore[union-attr]
+    return ran

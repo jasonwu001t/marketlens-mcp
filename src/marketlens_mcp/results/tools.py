@@ -689,6 +689,17 @@ def _incomplete_parents(store: FileResultStore, out: QueryOutcome) -> str | None
     )
 
 
+def _json_floor(table: pa.Table) -> int:
+    """The fewest bytes ``table``'s rows can take as compact JSON (``table_rows``): a quarter of what its values
+    hold in memory (the densest is a list of one-digit BIGINTs, "0," for 8 bytes), a dictionary column (an ENUM)
+    counted by its indices alone, since each label is held once however many rows name it."""
+    held = 0
+    for column in table.columns:
+        for chunk in column.chunks:
+            held += chunk.indices.nbytes if pa.types.is_dictionary(chunk.type) else chunk.nbytes
+    return -(-held // 4)
+
+
 @query_handler
 def results_query(ctx: ToolContext, args: QueryArgs) -> ToolOutput:
     store = _store(ctx)
@@ -696,10 +707,23 @@ def results_query(ctx: ToolContext, args: QueryArgs) -> ToolOutput:
     max_rows = min(args.max_rows, limits.query_max_rows)
     out = store.query(args.sql, max_rows=max_rows, store=args.store)
     first = out
-    rows = table_rows(out.table) if not args.store else None
-    size = len(json.dumps(rows, separators=(",", ":")).encode()) if rows is not None else 0
+    rows, size, at_least = None, 0, False
+    if not args.store:
+        # Sized from Arrow before any Python row or JSON text is made of it (_json_floor): an answer that
+        # cannot be shown inline is kept as it is, never copied into rows and dumped twice to find that out.
+        size = _json_floor(out.table)
+        at_least = size > min(limits.query_max_bytes, 4 * limits.inline_max_tokens)
+        if not at_least:
+            rows = table_rows(out.table)
+            size = len(json.dumps(rows, separators=(",", ":")).encode())
     too_big = size > limits.query_max_bytes
-    keep = args.store or too_big or (rows is not None and estimate_tokens(rows) > limits.inline_max_tokens)
+    keep = (
+        args.store
+        or too_big
+        or at_least
+        or (rows is not None and estimate_tokens(rows) > limits.inline_max_tokens)
+    )
+    shown = f"at least {size:,}" if at_least else f"{size:,}"
     slow = None
     if keep and not args.store and out.truncated:
         # max_rows bounds an answer shown inline; one too large to show is
@@ -761,13 +785,13 @@ def results_query(ctx: ToolContext, args: QueryArgs) -> ToolOutput:
                 f"its first {out.row_count} rows were" if out.truncated else f"all {out.row_count} rows were"
             )
             notes.append(
-                f"The answer (its first {first.row_count} rows alone: {size:,} bytes as JSON) is larger than "
+                f"The answer (its first {first.row_count} rows alone: {shown} bytes as JSON) is larger than "
                 f"{limit}, so {kept} stored as a new result (max_rows bounds only an answer shown inline): query "
                 "it, or select fewer columns or rows to see it inline."
             )
         else:
             notes.append(
-                f"The answer ({out.row_count} rows, {size:,} bytes as JSON) is larger than {limit}, so it was "
+                f"The answer ({out.row_count} rows, {shown} bytes as JSON) is larger than {limit}, so it was "
                 "stored as a new result: query it, or select fewer columns or rows to see it inline."
             )
     roles, time, why = _clocks(store, out) if keep else ({}, None, None)
